@@ -73,8 +73,11 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:
 #status.bad{color:var(--warn);font-weight:700;font-size:15px}
 #tools{position:absolute;top:6px;right:6px;display:flex;gap:6px}
 #tools button{min-height:40px;padding:6px 10px;font-size:14px;opacity:.8}
-#cam{position:absolute;right:8px;bottom:26px;width:96px;border-radius:10px;transform:scaleX(-1);opacity:.9;display:none}
-#cam.show{display:block}
+#cam{position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none;transform:scaleX(-1);z-index:20;border-radius:12px}
+#cam.show{width:96px;height:auto;right:14px;bottom:40px;opacity:.9}
+body.calibrating #cam{width:min(42vw,260px,40vh);height:auto;left:50%;right:auto;bottom:auto;top:60%;margin-left:calc(min(42vw,260px,40vh)/-2);opacity:.85}
+#caldiag{position:fixed;left:0;right:0;bottom:16px;text-align:center;font-size:15px;color:var(--mute);z-index:21;display:none}
+body.calibrating #caldiag{display:block}
 #paused{position:absolute;inset:0;background:rgba(10,12,14,.93);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:5;padding:20px}
 #paused.on{display:flex}
 #paused h2{font-size:clamp(30px,8vmin,64px);margin:0 0 .3em}
@@ -109,6 +112,8 @@ textarea{min-height:120px}
 </head>
 <body>
 
+<video id="cam" playsinline muted autoplay></video>
+<div id="caldiag"></div>
 <!-- ====== Tela inicial ====== -->
 <section id="start" class="screen on">
  <div class="wrap">
@@ -149,7 +154,6 @@ textarea{min-height:120px}
    <div id="status"></div>
    <div id="tools"><button id="tBack">Voltar</button><button id="tSet">Ajustes</button></div>
    <div id="txt"></div>
-   <video id="cam" playsinline muted></video>
    <div id="hint"><span id="hintL"></span><span id="hintR"></span></div>
   </div>
   <div class="zone" data-d="right"><div class="fill"></div><div class="c"></div></div>
@@ -377,6 +381,7 @@ async function initTracker(){
   catch(e){ lmk = await FaceLandmarker.createFromOptions(fs, opts('CPU')); }
   const st = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
   video.srcObject = st; await video.play();
+  setInterval(()=>{ if(video.paused) video.play().catch(()=>{}); }, 1000);
   $('#err').textContent='';
   if(!running){ running=true; requestAnimationFrame(loop); }
 }
@@ -398,6 +403,7 @@ function feats(r){
   const bL = m.eyeBlinkLeft||0, bR = m.eyeBlinkRight||0;
   return {f, b:(bL+bR)/2, bL, bR};
 }
+const diag={n:0,face:0,t0:0,fps:0,faceOk:false};
 let ema=null, emaB=0, emaL=0, emaR=0;
 function loop(){
   if(video.readyState>=2 && video.currentTime!==lastVT){
@@ -405,6 +411,9 @@ function loop(){
     const t = performance.now();
     let r=null; try{ r = lmk.detectForVideo(video, t); }catch(e){}
     const x = r ? feats(r) : null;
+    diag.n++; if(x) diag.face++;
+    if(t-diag.t0>1000){ diag.fps=Math.round(diag.n*1000/(t-diag.t0)); diag.faceOk = diag.face>0 && diag.face>=diag.n*0.5; diag.n=0; diag.face=0; diag.t0=t;
+      $('#caldiag').textContent = `Câmera: ${diag.fps} quadros/s · Rosto: ${diag.faceOk?'detectado ✓':'NÃO detectado – ajuste posição e luz'}`; }
     if(x){ ema = ema ? ema.map((v,i)=>v*0.45+x.f[i]*0.55) : x.f.slice(); emaB = emaB*0.35 + x.b*0.65; emaL = emaL*0.35 + x.bL*0.65; emaR = emaR*0.35 + x.bR*0.65; }
     else { ema=null; }
     onFrame(x ? {f:ema,b:emaB,bL:emaL,bR:emaR,raw:x} : null, t);
@@ -493,7 +502,7 @@ const CAL_STEPS = [
 ];
 let calStep=0, calT0=0, calData={}, calPhase='', calMissing=0;
 function startCalib(){
-  show('calib'); mode='calib'; calStep=0; calData={}; nextCalStep();
+  show('calib'); document.body.classList.add('calibrating'); mode='calib'; calStep=0; calData={}; nextCalStep();
 }
 function nextCalStep(){
   const [k,msg,x,y] = CAL_STEPS[calStep];
@@ -509,9 +518,10 @@ function calFrame(o,t){
   if(calPhase==='wait'){ $('#calprog').style.width='0'; if(el > ((k==='wink'||k==='winkL')?4200:k==='closed'?2600:2200)){ calPhase='rec'; calT0=t; } return; }
   if(calPhase==='rec'){
     if(o) calData[k].push({f:o.raw.f.slice(), b:o.raw.b, bL:o.raw.bL, bR:o.raw.bR}); else calMissing++;
-    $('#calprog').style.width = Math.min(100, el/1500*100)+'%';
-    if(el>1500){
-      if(calData[k].length < 8){ $('#calmsg').innerHTML='Não consegui ver o rosto direito.<small>Ajuste o celular. Repetindo…</small>'; say('Vou repetir'); calPhase='x'; setTimeout(nextCalStep,2200); return; }
+    const n = calData[k].length;
+    $('#calprog').style.width = Math.min(100, Math.max(el/1500, n/12)*100)+'%';
+    if((el>1500 && n>=12) || el>6000){
+      if(n < 5){ $('#calmsg').innerHTML='Não consegui ver o rosto direito.<small>Ajuste o celular. Repetindo…</small>'; say('Não vi o rosto. Vou repetir'); calPhase='x'; setTimeout(nextCalStep,3000); return; }
       beep(990,.1,.2);
       calStep++;
       if(calStep>=CAL_STEPS.length) finishCalib(); else { calPhase='x'; setTimeout(nextCalStep, 400); }
@@ -562,7 +572,7 @@ function finishCalib(){
 }
 function recenter(){
   // grava o centro de novo e desloca todas as direções juntas
-  show('calib'); mode='recenter';
+  show('calib'); document.body.classList.add('calibrating'); mode='recenter';
   const tg=$('#target'); tg.style.display='block'; tg.style.left='50%'; tg.style.top='50%';
   $('#calmsg').style.top='30%'; $('#calmsg').innerHTML='Olhe para o ponto azul no centro<small>Recentrando…</small>';
   say('Olhe para o ponto no centro');
@@ -574,7 +584,7 @@ let hook=null;
 
 /* ---------- telas ---------- */
 function show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on', s.id===id)); }
-function enterMain(){ mode='main'; show('main'); $('#board').classList.add('on'); stack=[]; armed=true; render(); updCalInfo(); }
+function enterMain(){ document.body.classList.remove('calibrating'); mode='main'; show('main'); $('#board').classList.add('on'); stack=[]; armed=true; render(); updCalInfo(); }
 function updCalInfo(){
   if(!cal){ $('#calinfo').textContent='Sem calibração.'; return; }
   const q = cal.sep>4?'boa':cal.sep>2.5?'razoável':'fraca – tente melhorar a luz e a posição';
