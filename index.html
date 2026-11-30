@@ -67,6 +67,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:
 #txt .cur{display:inline-block;width:.08em;height:1em;background:var(--ink);vertical-align:-.12em;margin-left:2px;animation:bl 1s steps(2) infinite}
 @keyframes bl{50%{opacity:0}}
 #txt.placeholder{color:#59636a;font-weight:400;font-size:clamp(18px,4vmin,34px)}
+@media (max-width:600px){#hintR{display:none}}
 #hint{position:absolute;left:10px;right:10px;bottom:6px;font-size:13px;color:var(--mute);display:flex;justify-content:space-between;gap:8px}
 #blinkbar{position:absolute;left:0;top:0;height:6px;background:var(--warn);width:0}
 #status{position:absolute;top:54px;left:10px;right:10px;font-size:13px;color:var(--mute)}
@@ -100,7 +101,7 @@ body.calibrating #caldiag{display:block}
 .row output{color:var(--acc);font-weight:700;min-width:5em;text-align:right}
 .row input[type=range]{grid-column:1/-1;width:100%;height:36px;accent-color:var(--acc)}
 select,textarea{font:inherit;font-size:16px;background:var(--zone);color:var(--ink);border:1px solid #3a444b;border-radius:10px;padding:10px;width:100%}
-textarea{min-height:120px}
+textarea{min-height:120px;line-height:1.4}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
 .grid2 input{font:inherit;font-size:16px;width:100%;background:var(--zone);color:var(--ink);border:1px solid #3a444b;border-radius:10px;padding:8px;margin-bottom:6px}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
@@ -189,8 +190,8 @@ textarea{min-height:120px}
   <label class="chk"><input type="checkbox" id="cClear"> Limpar o texto depois de falar</label>
 
   <h3>Frases prontas</h3>
-  <p class="note" style="color:var(--mute);font-size:15px">Quatro grupos com quatro frases. A ordem é cima, direita, baixo, esquerda.</p>
-  <div class="grid2" id="phrEdit"></div>
+  <p class="note" style="color:var(--mute);font-size:15px">Cada grupo começa com <b>#</b> e o nome. Uma frase por linha, até 8 por grupo. Para mostrar um texto curto e falar outro, use <b>Curto = frase falada</b>. Os 3 primeiros grupos ficam em cima, à direita e embaixo; os demais (até 4) dividem o lado esquerdo.</p>
+  <textarea id="phrEdit" rows="16" spellcheck="false"></textarea>
   <div class="btns"><button id="sPhrSave" class="pri">Salvar frases</button><button id="sPhrReset">Restaurar padrão</button></div>
  </div>
 </section>
@@ -214,13 +215,48 @@ const saveCfg = () => store.set('cfg',cfg);
 let cal = store.get('cal',null);
 if(cal && !(cal.wink && cal.wink.tL)) cal = null; // calibração antiga, sem as piscadas de um olho só
 
-const DEFAULT_PHR = [
-  {t:'Necessidades', p:['Estou com dor','Estou com sede','Estou com frio','Estou com calor']},
-  {t:'Cuidados', p:['Preciso aspirar','Quero mudar de posição','Chame a enfermeira','Estou desconfortável']},
-  {t:'Sentimentos', p:['Estou bem','Estou cansada','Estou com medo','Eu te amo']},
-  {t:'Respostas', p:['Sim','Não','Não sei','Obrigada']}
-];
-let PHR = store.get('phr', DEFAULT_PHR);
+const DEFAULT_PHR = `# Necessidades
+Estou com dor
+Estou com sede
+Estou com frio
+Estou com calor
+# Cuidados
+Preciso aspirar
+Quero mudar de posição
+Chame a enfermeira
+Estou desconfortável
+# Entretenimento
+Filme = Quero ver um filme
+Série = Quero ver uma série
+YouTube = Quero ver o YouTube
+TikTok = Quero ver o TikTok
+Instagram = Quero ver o Instagram
+Twitter = Quero ver o Twitter
+Leitura = Quero que leiam para mim
+Notícias = Quero saber as notícias
+# Respostas
+Sim
+Não
+Não sei
+Obrigada
+# Sentimentos
+Estou bem
+Estou cansada
+Estou com medo
+Eu te amo`;
+let PHR = store.get('phrtxt', DEFAULT_PHR);
+function parsePhr(txt){
+  const cats=[]; let cur=null;
+  for(const raw of txt.split('\n')){
+    const l=raw.trim(); if(!l) continue;
+    if(l.startsWith('#')){ cur={t:l.replace(/^#+/,'').trim()||'Grupo', items:[]}; cats.push(cur); continue; }
+    if(!cur){ cur={t:'Frases',items:[]}; cats.push(cur); }
+    const k=l.indexOf('=');
+    const label = (k>0?l.slice(0,k):l).trim(), speech=(k>0?l.slice(k+1):l).trim()||label;
+    cur.items.push({label,speech});
+  }
+  return cats.filter(c=>c.items.length).slice(0,7);
+}
 
 /* ---------- palavras ---------- */
 const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -297,9 +333,25 @@ const ACOES = group('Ações', {
   down: leaf('Apagar', backsp),
   left: MAIS
 });
+function phrLeaf(it){ return leaf(it.label, ()=>{ say(it.speech); lastSpoken=it.speech; }, {phrase:true}); }
+function catNode(c){
+  const items=c.items.slice(0,8), ch={};
+  if(items.length<=4) items.forEach((it,j)=>ch[DIRS[j]]=phrLeaf(it));
+  else {
+    // 5 a 8 itens: pares (cima/baixo) em cada lado
+    for(let j=0;j*2<items.length;j++){ const pair=items.slice(j*2,j*2+2); const c2={up:phrLeaf(pair[0])}; if(pair[1]) c2.down=phrLeaf(pair[1]); ch[DIRS[j]]=group(c.t, c2, {short:pair.map(x=>x.label).join(' · ')}); }
+  }
+  return group(c.t, ch, {short:c.t});
+}
 function frasesNode(){
-  const ch={};
-  PHR.forEach((g,i)=>{ const c={}; g.p.forEach((p,j)=>{ if(p) c[DIRS[j]] = leaf(p, ()=>{ say(p); lastSpoken=p; }, {phrase:true}); }); ch[DIRS[i]] = group(g.t, c, {short:g.t}); });
+  const cats=parsePhr(PHR), ch={};
+  if(cats.length<=4) cats.forEach((c,i)=>ch[DIRS[i]]=catNode(c));
+  else {
+    cats.slice(0,3).forEach((c,i)=>ch[DIRS[i]]=catNode(c));
+    const rest=cats.slice(3), c4={}; rest.forEach((c,i)=>c4[DIRS[i]]=catNode(c));
+    const t=rest.map(c=>c.t).join(' e ');
+    ch.left=group(t, c4, {short:t});
+  }
   return group('Frases prontas', ch, {short:'Frases'});
 }
 function sugNode(pre){
@@ -338,7 +390,7 @@ function render(){
     z.classList.toggle('empty', !child);
   }
   const t = $('#txt');
-  if(!text){ t.className='placeholder'; t.innerHTML = '<div>Olhe para um lado e segure…</div>'; }
+  if(!text){ t.className='placeholder'; t.innerHTML = cfg.sel==='wink' ? '<div>Olhe para um lado e pisque o olho direito…</div>' : '<div>Olhe para um lado e segure…</div>'; }
   else { t.className=''; const p=partial(); const base=text.slice(0,text.length-p.length); t.innerHTML = `<div>${esc(base.toUpperCase())}<span class="part">${esc(p.toUpperCase())}</span><span class="cur"></span></div>`; }
   $('#hintL').textContent = (cfg.sel==='wink' ? 'Olho direito: escolher · ' : '') + (stack.length ? 'Olho esquerdo: voltar' : 'Dois olhos fechados: pausar');
   $('#hintR').textContent = stack.length ? (n.title||'') : '';
@@ -621,7 +673,7 @@ function fillSettings(){
   $('#sSel').value=cfg.sel; $('#rWink').value=cfg.wink; $('#rDwell').value=cfg.dwell; $('#rBlink').value=cfg.blink; $('#rSens').value=cfg.sens; $('#rRate').value=cfg.rate;
   $('#cBeep').checked=cfg.beep; $('#cCam').checked=cfg.cam; $('#cClear').checked=cfg.clear;
   outs(); updCalInfo();
-  $('#phrEdit').innerHTML = PHR.map((g,i)=>`<div><input data-g="${i}" data-t="1" value="${esc(g.t)}" aria-label="Nome do grupo ${i+1}">${g.p.map((p,j)=>`<input data-g="${i}" data-p="${j}" value="${esc(p)}" aria-label="Frase ${j+1} (${ARROW[DIRS[j]]})" placeholder="${ARROW[DIRS[j]]} frase">`).join('')}</div>`).join('');
+  $('#phrEdit').value = PHR;
 }
 function outs(){ $('#oWink').textContent=(cfg.wink/1000).toFixed(2).replace('.',',')+' s'; $('#oDwell').textContent=(cfg.dwell/1000).toFixed(2).replace('.',',')+' s'; $('#oBlink').textContent=(cfg.blink/1000).toFixed(2).replace('.',',')+' s'; $('#oSens').textContent=cfg.sens; $('#oRate').textContent=String(cfg.rate).replace('.',',')+'×'; }
 $('#sSel').addEventListener('change',e=>{ cfg.sel=e.target.value; saveCfg(); render(); });
@@ -634,11 +686,9 @@ $('#sFull').addEventListener('click',()=>{ try{ document.documentElement.request
 $('#sCal').addEventListener('click',()=>go(true));
 $('#sRecenter').addEventListener('click',async()=>{ if(!cal){ go(true); return; } if(!lmk){ try{ await initTracker(); }catch(e){ return; } } recenter(); });
 $('#sPhrSave').addEventListener('click',()=>{
-  const np = PHR.map(g=>({t:g.t,p:g.p.slice()}));
-  document.querySelectorAll('#phrEdit input').forEach(i=>{ const g=+i.dataset.g; if(i.dataset.t) np[g].t=i.value.trim()||('Grupo '+(g+1)); else np[g].p[+i.dataset.p]=i.value.trim(); });
-  PHR=np; store.set('phr',PHR); beep(990); $('#sPhrSave').textContent='Salvo ✓'; setTimeout(()=>$('#sPhrSave').textContent='Salvar frases',1500);
+  PHR=$('#phrEdit').value; store.set('phrtxt',PHR); beep(990); $('#sPhrSave').textContent='Salvo ✓'; setTimeout(()=>$('#sPhrSave').textContent='Salvar frases',1500);
 });
-$('#sPhrReset').addEventListener('click',()=>{ PHR=JSON.parse(JSON.stringify(DEFAULT_PHR)); store.set('phr',PHR); fillSettings(); });
+$('#sPhrReset').addEventListener('click',()=>{ PHR=DEFAULT_PHR; store.set('phrtxt',PHR); fillSettings(); });
 
 /* roteia quadros para o recentrar quando ativo */
 const realOnFrame = onFrame;
