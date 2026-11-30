@@ -183,6 +183,7 @@ textarea{min-height:120px;line-height:1.4}
   <select id="sVoice"></select>
   <div class="row"><label for="rRate">Velocidade da fala</label><output id="oRate"></output><input type="range" id="rRate" min="0.6" max="1.6" step="0.05"></div>
   <div class="btns"><button id="sTest">Testar voz</button></div>
+  <p id="voiceInfo" style="color:var(--mute);font-size:15px"></p>
 
   <h3>Outros</h3>
   <label class="chk"><input type="checkbox" id="cBeep"> Bip ao escolher</label>
@@ -212,6 +213,7 @@ const store = {
 };
 const cfg = Object.assign({sel:'wink',wink:200,dwell:900,blink:1000,sens:50,rate:1,voice:'',beep:true,cam:false,clear:true}, store.get('cfg',{}));
 const saveCfg = () => store.set('cfg',cfg);
+if(!cfg.v2){ cfg.voice=''; cfg.v2=true; saveCfg(); }
 let cal = store.get('cal',null);
 if(cal && !(cal.wink && cal.wink.tL)) cal = null; // calibração antiga, sem as piscadas de um olho só
 
@@ -291,14 +293,19 @@ function loadVoices(){
   voices = (speechSynthesis.getVoices()||[]).filter(v=>/^pt/i.test(v.lang));
   voices.sort((a,b)=>score(b)-score(a));
   function score(v){ let s=0; if(/pt[-_]BR/i.test(v.lang)) s+=10; if(/female|feminin|luciana|francisca|maria|vit[oó]ria|thalita|leila|brenda|afs|pte/i.test(v.name)) s+=5; if(/male|masculin|daniel|antonio|ptd|ptc/i.test(v.name) && !/female/i.test(v.name)) s-=3; if(v.localService) s+=1; return s; }
-  const sel = $('#sVoice'); sel.innerHTML='';
+  const sel = $('#sVoice'); sel.innerHTML='<option value="">Automática (padrão do sistema)</option>';
   voices.forEach(v=>{ const o=document.createElement('option'); o.value=v.name; o.textContent=v.name+' ('+v.lang+')'; sel.appendChild(o); });
-  if(!voices.length){ const o=document.createElement('option'); o.textContent='Nenhuma voz em português encontrada'; sel.appendChild(o); }
-  if(cfg.voice && voices.some(v=>v.name===cfg.voice)) sel.value=cfg.voice;
+  if(!voices.length){ const o=document.createElement('option'); o.disabled=true; o.textContent='(nenhuma voz em português listada ainda)'; sel.appendChild(o); }
+  sel.value = (cfg.voice && voices.some(v=>v.name===cfg.voice)) ? cfg.voice : '';
 }
+function voiceStatus(m){ const el=document.getElementById('voiceInfo'); if(el) el.textContent = 'Voz: '+m+' · vozes em português: '+voices.length+' · sistema de fala: '+(window.speechSynthesis?'disponível':'NÃO disponível'); }
 const keep=[];  // o Safari descarta falas cujo objeto é coletado
 let audioUnlocked=false;
+const SILENT='data:audio/wav;base64,UklGRoQJAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YWAJAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=';
+let silentEl=null;
 function unlockAudio(){
+  // toca um áudio mudo: no iPhone isso faz o som da página sair mesmo com a chave de silencioso
+  try{ if(!silentEl){ silentEl=new Audio(SILENT); silentEl.loop=true; silentEl.setAttribute('playsinline',''); } if(silentEl.paused) silentEl.play().catch(()=>{}); }catch(e){}
   // iPhone/iPad: som só é liberado dentro de um toque
   try{ if(!audioUnlocked && window.speechSynthesis){ const u=new SpeechSynthesisUtterance(' '); u.volume=0; u.lang='pt-BR'; speechSynthesis.speak(u); keep.push(u); audioUnlocked=true; } }catch(e){}
   try{ ac = ac || new (window.AudioContext||window.webkitAudioContext)(); if(ac.state!=='running') ac.resume(); }catch(e){}
@@ -310,7 +317,8 @@ function say(t){
   if(!voices.length) loadVoices();
   const u = new SpeechSynthesisUtterance(t);
   u.lang='pt-BR'; u.rate=cfg.rate; u.volume=1;
-  const v = voices.find(v=>v.name===cfg.voice) || voices[0]; if(v) u.voice=v;
+  const v = cfg.voice ? voices.find(v=>v.name===cfg.voice) : null; if(v) u.voice=v;
+  u.onstart=()=>voiceStatus('falando…'); u.onend=()=>voiceStatus('terminou de falar ✓'); u.onerror=e=>voiceStatus('erro: '+(e.error||'desconhecido'));
   keep.push(u); if(keep.length>20) keep.shift();
   try{ speechSynthesis.resume(); }catch(e){}
   if(speechSynthesis.speaking || speechSynthesis.pending){ speechSynthesis.cancel(); setTimeout(()=>speechSynthesis.speak(u), 150); }
@@ -692,7 +700,7 @@ $('#sSel').addEventListener('change',e=>{ cfg.sel=e.target.value; saveCfg(); ren
 [['rWink','wink'],['rDwell','dwell'],['rBlink','blink'],['rSens','sens'],['rRate','rate']].forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{ cfg[k]=+e.target.value; outs(); saveCfg(); }));
 [['cBeep','beep'],['cCam','cam'],['cClear','clear']].forEach(([id,k])=>$('#'+id).addEventListener('change',e=>{ cfg[k]=e.target.checked; saveCfg(); video.classList.toggle('show',cfg.cam); }));
 $('#sVoice').addEventListener('change',e=>{ cfg.voice=e.target.value; saveCfg(); });
-$('#sTest').addEventListener('click',()=>say('Olá, esta é a minha voz.'));
+$('#sTest').addEventListener('click',()=>{ voiceStatus('enviando…'); say('Olá, esta é a minha voz.'); setTimeout(()=>{ const el=$('#voiceInfo'); if(el && /enviando/.test(el.textContent)) voiceStatus('o sistema não começou a falar'); },2500); });
 $('#sClose').addEventListener('click',()=>{ if(prevMode==='touch'){ mode='touch'; show('main'); render(); } else if(cal && lmk) enterMain(); else { show('main'); mode=prevMode; render(); } });
 $('#sFull').addEventListener('click',()=>{ try{ document.documentElement.requestFullscreen(); }catch(e){} });
 $('#sCal').addEventListener('click',()=>go(true));
