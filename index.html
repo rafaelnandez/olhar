@@ -370,15 +370,21 @@ $('#tBack').addEventListener('click',e=>{ e.stopPropagation(); if(stack.length){
 $('#tSet').addEventListener('click',e=>{ e.stopPropagation(); openSettings(); });
 
 /* ---------- câmera + MediaPipe ---------- */
+let makeCPU=null, delegate='', lastErr='', noFaceSince=0, switching=false;
 let lmk=null, video=$('#cam'), running=false, lastVT=-1, mode='idle';
 async function initTracker(){
   if(lmk) return;
   $('#err').textContent='Carregando o detector de rosto (precisa de internet na primeira vez)…';
   const {FilesetResolver, FaceLandmarker} = await import(MP + '/vision_bundle.mjs');
   const fs = await FilesetResolver.forVisionTasks(MP + '/wasm');
-  const opts = d => ({baseOptions:{modelAssetPath:MODEL, delegate:d}, runningMode:'VIDEO', numFaces:1, outputFaceBlendshapes:true});
-  try{ lmk = await FaceLandmarker.createFromOptions(fs, opts('GPU')); }
-  catch(e){ lmk = await FaceLandmarker.createFromOptions(fs, opts('CPU')); }
+  const opts = d => ({baseOptions:{modelAssetPath:MODEL, delegate:d}, runningMode:'VIDEO', numFaces:1, outputFaceBlendshapes:true,
+    minFaceDetectionConfidence:0.3, minFacePresenceConfidence:0.3, minTrackingConfidence:0.3});
+  makeCPU = async () => { try{ lmk && lmk.close(); }catch(e){} lmk = await FaceLandmarker.createFromOptions(fs, opts('CPU')); delegate='CPU'; };
+  if(cfg.cpu){ await makeCPU(); }
+  else {
+    try{ lmk = await FaceLandmarker.createFromOptions(fs, opts('GPU')); delegate='GPU'; }
+    catch(e){ await makeCPU(); }
+  }
   const st = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
   video.srcObject = st; await video.play();
   setInterval(()=>{ if(video.paused) video.play().catch(()=>{}); }, 1000);
@@ -409,11 +415,13 @@ function loop(){
   if(video.readyState>=2 && video.currentTime!==lastVT){
     lastVT = video.currentTime;
     const t = performance.now();
-    let r=null; try{ r = lmk.detectForVideo(video, t); }catch(e){}
-    const x = r ? feats(r) : null;
+    let r=null; if(!switching) try{ r = lmk.detectForVideo(video, t); }catch(e){ lastErr = String(e && e.message || e).slice(0,120); }
+    let x = null; try{ x = r ? feats(r) : null; }catch(e){ lastErr = 'feats: '+String(e && e.message || e).slice(0,100); }
+    // GPU que não encontra rosto: troca sozinho para CPU
+    if(x){ noFaceSince=0; } else { if(!noFaceSince) noFaceSince=t; if(delegate==='GPU' && !switching && t-noFaceSince>3000 && makeCPU){ switching=true; makeCPU().then(()=>{ cfg.cpu=true; saveCfg(); noFaceSince=0; }).catch(e=>{ lastErr='CPU: '+e.message; }).finally(()=>{ switching=false; }); } }
     diag.n++; if(x) diag.face++;
     if(t-diag.t0>1000){ diag.fps=Math.round(diag.n*1000/(t-diag.t0)); diag.faceOk = diag.face>0 && diag.face>=diag.n*0.5; diag.n=0; diag.face=0; diag.t0=t;
-      $('#caldiag').textContent = `Câmera: ${diag.fps} quadros/s · Rosto: ${diag.faceOk?'detectado ✓':'NÃO detectado – ajuste posição e luz'}`; }
+      $('#caldiag').textContent = `Câmera: ${diag.fps} quadros/s · Modo: ${delegate} · Rosto: ${diag.faceOk?'detectado ✓':'NÃO detectado'}` + (lastErr?` · Erro: ${lastErr}`:'') + (r && r.faceLandmarks ? ` · rostos: ${r.faceLandmarks.length}` : ''); }
     if(x){ ema = ema ? ema.map((v,i)=>v*0.45+x.f[i]*0.55) : x.f.slice(); emaB = emaB*0.35 + x.b*0.65; emaL = emaL*0.35 + x.bL*0.65; emaR = emaR*0.35 + x.bR*0.65; }
     else { ema=null; }
     onFrame(x ? {f:ema,b:emaB,bL:emaL,bR:emaR,raw:x} : null, t);
