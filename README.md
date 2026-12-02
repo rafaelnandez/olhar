@@ -4,10 +4,10 @@ Aplicativo para se comunicar com os olhos, piscadas ou toque, com fala em portug
 
 - **Falar**: botões grandes com ilustrações, categorias, favoritos e recentes.
 - **Escrever**: letras em grupos (ABCDEF, GHIJKL…), sugestões de palavras e histórico que vira botão.
-- **Gestos**: 1 piscada longa = sim, 2 = não, olhar para fora do celular para voltar ao início, pedir para repetir e repetir a última fala (tudo ajustável).
-- Três jeitos de escolher: apontar com o olhar, 4 direções ou varredura.
+- **Atalhos**: 1 piscada longa = sim, 2 = não, olhar para a esquerda = "repita", olhar para a direita = repetir a última fala. Todo o resto é escolhido olhando para o botão.
+- Arraste para o lado para trocar de página; o olho no topo liga e desliga o olhar.
 
 Abra pelo GitHub Pages no Chrome do Android (ou Safari no iPhone) e adicione à tela inicial.
 A câmera é analisada só no próprio celular.
 
-Ilustrações: [Mulberry Symbols](https://mulberrysymbols.org) (CC BY-SA 4.0) e [Tabler Icons](https://tabler.io/icons) (MIT).
+Ícones e ilustrações: [Phosphor Icons](https://phosphoricons.com) (MIT).
