@@ -1,4 +1,4 @@
-# Olhar
+# Minha voz
 
 Aplicativo para se comunicar com os olhos, piscadas ou toque, com fala em português.
 
@@ -10,4 +10,6 @@ Aplicativo para se comunicar com os olhos, piscadas ou toque, com fala em portug
 Abra pelo GitHub Pages no Chrome do Android (ou Safari no iPhone) e adicione à tela inicial.
 A câmera é analisada só no próprio celular.
 
-Ícones e ilustrações: [Phosphor Icons](https://phosphoricons.com) (MIT).
+Ícones e ilustrações: [Phosphor Icons](https://phosphoricons.com) (MIT) e [Healthicons](https://healthicons.org) (CC0).
+
+Todas as personalizações (botões, favoritos, ajustes e calibração) ficam salvas só no próprio aparelho.
